@@ -12,7 +12,8 @@ TEXT_COLUMNS = ["gender", "contract_type", "payment_method", "paperless_billing"
 
 def predict(age, tenure, monthly, contract, payment, internet, security, support, paperless, gender, phone):
     # step 1: if monthly is not positive, stop with a clear message: raise gr.Error("...")
-    # --
+    if monthly is None or monthly <= 0:
+        raise gr.Error("Monthly charges must be a positive number, e.g. 70.50.")
 
     no_internet = internet == "No"
     row = pl.DataFrame({
@@ -43,9 +44,14 @@ inputs = [
 ]
 
 # step 2: create a gr.Interface with fn=predict, inputs=inputs, outputs="text", and a title
-# --
+demo = gr.Interface(
+    fn=predict,
+    inputs=inputs,
+    outputs="text",
+    title="Customer Churn Risk",
+    description="Enter a customer's details to see how likely they are to cancel.",
+)
 
 if __name__ == "__main__":
     # step 3: launch the app
-    # --
-    pass  # replace this line with your code
+    demo.launch()
