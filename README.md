@@ -38,7 +38,38 @@ The raw file has 3,020 rows and 15 columns. `clean()` in `src/cleaning.py` fixes
 Final `pytest -v` output:
 
 ```
-PASTE THE OUTPUT OF:  pytest -v --tb=no
+pytest -v --tb=no
+
+tests/test_cleaning.py::test_clean_removes_duplicate_rows PASSED         [  5%]
+tests/test_cleaning.py::test_clean_fixes_impossible_age PASSED           [ 10%]
+tests/test_cleaning.py::test_clean_makes_monthly_charges_positive PASSED [ 15%]
+tests/test_cleaning.py::test_clean_standardizes_labels PASSED            [ 20%]
+tests/test_cleaning.py::test_clean_fills_total_charges_for_new_customers PASSED [ 25%]
+tests/test_cleaning.py::test_clean_does_not_change_its_input PASSED      [ 30%]
+tests/test_raw_data.py::test_churn_is_binary PASSED                      [ 35%]
+tests/test_raw_data.py::test_customer_id_unique FAILED                   [ 40%]
+tests/test_raw_data.py::test_age_is_plausible FAILED                     [ 45%]
+tests/test_raw_data.py::test_monthly_charges_positive FAILED             [ 50%]
+tests/test_raw_data.py::test_total_charges_not_missing FAILED            [ 55%]
+tests/test_raw_data.py::test_category_labels[gender-allowed0] PASSED     [ 60%]
+tests/test_raw_data.py::test_category_labels[contract_type-allowed1] FAILED [ 65%]
+tests/test_raw_data.py::test_category_labels[payment_method-allowed2] FAILED [ 70%]
+tests/test_raw_data.py::test_category_labels[paperless_billing-allowed3] PASSED [ 75%]
+tests/test_raw_data.py::test_category_labels[internet_service-allowed4] PASSED [ 80%]
+tests/test_raw_data.py::test_category_labels[phone_service-allowed5] PASSED [ 85%]
+tests/test_raw_data.py::test_category_labels[online_security-allowed6] PASSED [ 90%]
+tests/test_raw_data.py::test_category_labels[tech_support-allowed7] PASSED [ 95%]
+tests/test_raw_data.py::test_cancellation_reason_does_not_leak_churn FAILED [100%]
+
+=========================== short test summary info ============================
+FAILED tests/test_raw_data.py::test_customer_id_unique - AssertionError: 40 r...
+FAILED tests/test_raw_data.py::test_age_is_plausible - AssertionError: 35 row...
+FAILED tests/test_raw_data.py::test_monthly_charges_positive - AssertionError...
+FAILED tests/test_raw_data.py::test_total_charges_not_missing - AssertionErro...
+FAILED tests/test_raw_data.py::test_category_labels[contract_type-allowed1]
+FAILED tests/test_raw_data.py::test_category_labels[payment_method-allowed2]
+FAILED tests/test_raw_data.py::test_cancellation_reason_does_not_leak_churn
+========================= 7 failed, 13 passed in 0.59s =========================
 ```
 
 ## 2. What drives churn?
@@ -76,7 +107,18 @@ Yes. Month-to-month customers in their first year churn at 71%, the highest of a
 The contract-type query, rewritten lazily from `pl.scan_csv("data/raw/churn_raw.csv")`:
 
 ```
-PASTE THE "Lazy query plan" LINES FROM explore_output.txt
+SORT BY [descending: [true]] [col("churn_rate")]
+  AGGREGATE[maintain_order: false]
+    [len().alias("customers"), col("churn").mean().round().alias("churn_rate")] BY [col("contract_type")]
+    FROM
+     WITH_COLUMNS:
+     [col("contract_type").str.strip_chars([null]).str.to_lowercase()] 
+      simple π 2/2 ["contract_type", "churn"]
+        UNIQUE[maintain_order: false, keep_strategy: Any] BY Some(["customer_id"])
+          simple π 3/3 ["contract_type", "churn", ... 1 other column]
+            Csv SCAN [data/raw/churn_raw.csv]
+            PROJECT 3/15 COLUMNS
+            ESTIMATED ROWS: 2478
 ```
 
 **What Polars optimized:** Polars applied *projection pushdown*: because the query only uses `customer_id`, `contract_type` and `churn`, it reads just 3 of the 15 columns from the CSV (`PROJECT 3/15 COLUMNS`) instead of loading all of them.
